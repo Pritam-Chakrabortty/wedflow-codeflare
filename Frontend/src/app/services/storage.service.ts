@@ -45,7 +45,7 @@ export interface UploadMeta {
   providedIn: 'root'
 })
 export class StorageService {
-  private apiUrl = 'http://localhost:5002/api';
+  private apiUrl = 'https://wedflow-codeflare.onrender.com/api';
 
   constructor(private http: HttpClient) {}
 

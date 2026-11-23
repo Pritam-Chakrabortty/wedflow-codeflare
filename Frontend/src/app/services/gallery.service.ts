@@ -27,7 +27,7 @@ export interface GalleryResponse {
 
 @Injectable({ providedIn: 'root' })
 export class GalleryService {
-  private apiUrl = 'http://localhost:5002/api';
+  private apiUrl = 'https://wedflow-codeflare.onrender.com/api';
 
   constructor(private http: HttpClient) {}
 
