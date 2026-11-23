@@ -20,6 +20,8 @@ import { Equipment } from './pages/equipment-page/equipment-page';
 import { WorkflowBoard } from './pages/workflow-board/workflow-board';
 import { Production } from './pages/production/production';
 import { Settings } from './pages/settings/settings';
+import { Gallery } from './pages/gallery/gallery';
+import { Delivery } from './pages/delivery/delivery';
 
 const authGuard: CanActivateFn = () => {
   const auth = inject(Auth);
@@ -68,6 +70,8 @@ export const routes: Routes = [
       { path: 'crew-assignments', component: CrewAssign },
       { path: 'marketplace', component: Marketplace },
       { path: 'storage', component: Storage },
+      { path: 'gallery/:bookingId', component: Gallery },
+      { path: 'delivery/:bookingId', component: Delivery },
       { path: 'equipment', component: Equipment },
       { path: 'workflow-board', component: WorkflowBoard },
       { path: 'production', component: Production },

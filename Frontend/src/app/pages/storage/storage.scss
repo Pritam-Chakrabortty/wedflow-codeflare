@@ -487,6 +487,15 @@
   &:hover {
     background: var(--muted-bg);
   }
+
+  &--delete {
+    color: hsl(var(--destructive, 0 72% 51%));
+    border-color: hsl(var(--destructive, 0 72% 51%));
+
+    &:hover {
+      background: hsl(var(--destructive, 0 72% 51%) / 0.1);
+    }
+  }
 }
 
 .empty-state {

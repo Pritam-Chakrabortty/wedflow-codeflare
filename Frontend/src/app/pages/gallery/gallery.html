@@ -1,0 +1,57 @@
+<main class="gallery-page">
+  <div class="gallery-inner">
+    <div class="gallery-header">
+      <div>
+        <h1 class="page-title">Select your photos</h1>
+        <p class="page-subtitle" *ngIf="!locked()">
+          Tap photos to select them. {{ selectedCount() }} / {{ limit() }} selected
+          ({{ remaining() }} left).
+        </p>
+        <p class="page-subtitle" *ngIf="locked()">
+          Your selection of {{ selectedCount() }} photos has been submitted.
+        </p>
+      </div>
+
+      <div class="gallery-actions">
+        <label class="only-selected">
+          <input type="checkbox" [checked]="showOnlySelected()"
+            (change)="showOnlySelected.set(!showOnlySelected())" />
+          Selected only
+        </label>
+        <button type="button" class="btn btn--outline"
+          *ngIf="!locked()" [disabled]="!dirty() || saving()" (click)="save()">
+          {{ saving() ? 'Saving...' : 'Save' }}
+        </button>
+        <button type="button" class="btn btn--primary"
+          *ngIf="!locked()" [disabled]="selectedCount() === 0 || saving()" (click)="submit()">
+          Submit selection
+        </button>
+        <button type="button" class="btn btn--outline"
+          *ngIf="isStaff() && selectedCount() > 0" (click)="exportFilenames()">
+          Export file list (.txt)
+        </button>
+        <button type="button" class="btn btn--primary"
+          *ngIf="isStaff() && locked()" [disabled]="zipping()" (click)="downloadSelected()">
+          {{ zipping() ? 'Preparing ' + zipProgress() : 'Download selected (ZIP)' }}
+        </button>
+      </div>
+    </div>
+
+    <p *ngIf="loading()" class="state-text">Loading photos...</p>
+    <p *ngIf="errorMessage()" class="state-text state-text--error">{{ errorMessage() }}</p>
+    <p *ngIf="!loading() && !errorMessage() && photos().length === 0" class="state-text">
+      No photos are available yet.
+    </p>
+
+    <div class="photo-grid">
+      <button type="button" *ngFor="let photo of visiblePhotos()" class="photo-tile"
+        [class.photo-tile--selected]="isSelected(photo.id)"
+        [class.photo-tile--locked]="locked()"
+        (click)="toggle(photo)" [attr.aria-pressed]="isSelected(photo.id)"
+        [attr.aria-label]="photo.name">
+        <img [src]="photo.url" [alt]="photo.name" loading="lazy" decoding="async" />
+        <span class="photo-check" *ngIf="isSelected(photo.id)">&#10003;</span>
+      </button>
+    </div>
+  </div>
+</main>

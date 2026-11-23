@@ -44,7 +44,7 @@ export interface ClientResponse {
   providedIn: 'root',
 })
 export class ClientService {
-  private apiUrl = 'https://wedflow-codeflare.onrender.com/api/clients';
+  private apiUrl = 'http://localhost:5002/api/clients';
 
   constructor(private http: HttpClient) {}
 

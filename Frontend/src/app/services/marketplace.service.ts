@@ -73,7 +73,7 @@ export interface UpdateWorkRequestRequest {
   providedIn: 'root',
 })
 export class MarketplaceService {
-  private apiUrl = 'https://wedflow-codeflare.onrender.com/api';
+  private apiUrl = 'http://localhost:5002/api';
 
   constructor(private http: HttpClient) {}
 

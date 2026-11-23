@@ -55,7 +55,7 @@ export interface ReminderResponse {
 
 @Injectable({ providedIn: 'root' })
 export class ReminderService {
-  private readonly apiUrl = 'https://wedflow-codeflare.onrender.com/api/reminders';
+  private readonly apiUrl = 'http://localhost:5002/api/reminders';
 
   constructor(private http: HttpClient) {}
 

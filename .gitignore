@@ -91,6 +91,9 @@ Thumbs.db
 # Environment files
 backend/.env
 *.env
+*.env.bak
+nul
+photo-delivery/
 backend/node_modules
 frontend/node_modules
 frontend/.angular/cache

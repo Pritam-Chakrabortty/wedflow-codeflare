@@ -1,0 +1,44 @@
+<main class="gallery-page">
+  <div class="gallery-inner">
+    <div class="gallery-header">
+      <div>
+        <h1 class="page-title">Your final photos</h1>
+        <p class="page-subtitle">
+          {{ photos().length }} photos ready.
+          <span *ngIf="selectedCount() > 0">{{ selectedCount() }} selected.</span>
+        </p>
+      </div>
+
+      <div class="gallery-actions">
+        <button type="button" class="btn btn--outline" [disabled]="zipping() || photos().length === 0"
+          (click)="selectedCount() === photos().length ? clearSelection() : selectAll()">
+          {{ selectedCount() === photos().length && photos().length > 0 ? 'Clear selection' : 'Select all' }}
+        </button>
+        <button type="button" class="btn btn--outline"
+          [disabled]="zipping() || selectedCount() === 0" (click)="downloadSelected()">
+          Download selected (ZIP)
+        </button>
+        <button type="button" class="btn btn--primary"
+          [disabled]="zipping() || photos().length === 0" (click)="downloadAll()">
+          {{ zipping() ? 'Preparing ' + zipProgress() : 'Download all (ZIP)' }}
+        </button>
+      </div>
+    </div>
+
+    <p *ngIf="loading()" class="state-text">Loading photos...</p>
+    <p *ngIf="errorMessage()" class="state-text state-text--error">{{ errorMessage() }}</p>
+    <p *ngIf="!loading() && !errorMessage() && photos().length === 0" class="state-text">
+      Your final photos are not ready yet.
+    </p>
+
+    <div class="photo-grid">
+      <button type="button" *ngFor="let photo of photos()" class="photo-tile"
+        [class.photo-tile--selected]="isSelected(photo.id)"
+        (click)="toggle(photo)" [attr.aria-pressed]="isSelected(photo.id)"
+        [attr.aria-label]="photo.name">
+        <img [src]="photo.url" [alt]="photo.name" loading="lazy" decoding="async" />
+        <span class="photo-check" *ngIf="isSelected(photo.id)">&#10003;</span>
+      </button>
+    </div>
+  </div>
+</main>

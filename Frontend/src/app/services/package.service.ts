@@ -58,7 +58,7 @@ export interface DeleteResponse {
   providedIn: 'root',
 })
 export class PackageService {
-  private apiUrl = 'https://wedflow-codeflare.onrender.com/api/packages';
+  private apiUrl = 'http://localhost:5002/api/packages';
 
   constructor(private http: HttpClient) {}
 

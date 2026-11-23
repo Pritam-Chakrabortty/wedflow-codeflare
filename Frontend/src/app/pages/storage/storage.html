@@ -4,7 +4,7 @@
         <!-- text-3xl font-bold tracking-tight -->
         <div class="storage-header">
             <h1 class="page-title">Storage</h1>
-            <p class="page-subtitle">Private S3 workspace with automatic Deep Archive retention.</p>
+            <p class="page-subtitle">Private Cloudflare R2 workspace with automatic Deep Archive retention.</p>
         </div>
 
         <!-- grid gap-3 sm:grid-cols-2 lg:grid-cols-4 -->
@@ -189,8 +189,33 @@
                         <span *ngIf="isUploading()" class="spinner-icon"></span>
                         {{ isUploading() ? 'Uploading...' : 'Choose file' }}
                     </button>
-                    <input #fileInput type="file" class="hidden-file-input" (change)="onFileSelected($event)" />
+                    <input #fileInput type="file" multiple class="hidden-file-input" (change)="onFileSelected($event)" />
                 </div>
+
+                <!-- Quick Portal Links for the selected booking -->
+                <div *ngIf="selectedBookingId()" class="booking-portal-links" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-color); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+                    <div style="font-size: 13px; color: var(--muted-fg);">
+                        <strong>Active Booking:</strong> <code style="padding: 2px 6px; background: var(--muted-bg); border-radius: 4px; font-family: monospace;">{{ selectedBookingId() }}</code>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="file-action-btn" (click)="openLink('gallery', selectedBookingId()!)" title="Open Selection Gallery">
+                            Selection Gallery &#8599;
+                        </button>
+                        <button type="button" class="file-action-btn" (click)="copyLink('gallery', selectedBookingId()!)" title="Copy Selection Gallery Link">
+                            Copy Gallery Link
+                        </button>
+                        <button type="button" class="file-action-btn" (click)="openLink('delivery', selectedBookingId()!)" title="Open Delivery Portal">
+                            Delivery Portal &#8599;
+                        </button>
+                        <button type="button" class="file-action-btn" (click)="copyLink('delivery', selectedBookingId()!)" title="Copy Delivery Link">
+                            Copy Delivery Link
+                        </button>
+                    </div>
+                </div>
+
+                <div *ngIf="isUploading()" class="allocation-note">
+  Uploading {{ uploadDoneFiles() }} / {{ uploadTotalFiles() }} files ({{ uploadPercent() }}%)
+</div>
             </div>
         </section>
 
@@ -256,7 +281,13 @@
                         </div>
                         <div class="file-info">
                             <div class="file-name">{{ file.name }}</div>
-                            <div class="file-meta">{{ file.customer }} / {{ file.bookingNumber || file.bookingId }} / {{ file.sizeLabel }}
+                            <div class="file-meta">
+                                <span>{{ file.customer }}</span> &bull; 
+                                <span>{{ file.bookingNumber || 'Booking' }}</span> &bull; 
+                                <span>{{ file.sizeLabel }}</span> &bull; 
+                                <a href="javascript:void(0)" (click)="openLink('gallery', file.bookingId)" style="color: var(--brand); text-decoration: underline;" title="Open Selection Gallery">Gallery</a> &bull;
+                                <a href="javascript:void(0)" (click)="openLink('delivery', file.bookingId)" style="color: var(--brand); text-decoration: underline;" title="Open Delivery Portal">Delivery</a> &bull;
+                                <a href="javascript:void(0)" (click)="copyLink('gallery', file.bookingId)" style="color: var(--muted-fg);" title="Copy Gallery Link">Copy link</a>
                             </div>
                         </div>
                         <div class="file-badge">{{ file.badge }}</div>
@@ -271,6 +302,17 @@
                             </svg>
                             Download
                         </button>
+                        <button *ngIf="file.action === 'download' && (file.category === 'raw' || file.category === 'other')" type="button" class="file-action-btn"
+                            (click)="onArchive(file)" title="Archive to AWS S3 Glacier Deep Archive">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                stroke-linejoin="round" aria-hidden="true">
+                                <path d="m19 11-4-4-4 4"></path>
+                                <path d="M15 7v10"></path>
+                                <rect width="20" height="5" x="2" y="17" rx="1"></rect>
+                            </svg>
+                            Archive
+                        </button>
                         <button *ngIf="file.action === 'restore'" type="button" class="file-action-btn"
                             (click)="onRestore(file)">
                             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
@@ -281,6 +323,19 @@
                                 <path d="M10 12h4"></path>
                             </svg>
                             Restore
+                        </button>
+                        <button type="button" class="file-action-btn file-action-btn--delete"
+                            (click)="onDelete(file)">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                stroke-linejoin="round" aria-hidden="true">
+                                <path d="M3 6h18"></path>
+                                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path>
+                                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path>
+                                <line x1="10" y1="11" x2="10" y2="17"></line>
+                                <line x1="14" y1="11" x2="14" y2="17"></line>
+                            </svg>
+                            Delete
                         </button>
                     </div>
 

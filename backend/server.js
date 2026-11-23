@@ -839,6 +839,12 @@ app.post('/api/auth/verify-otp', async (req, res) => {
 app.use('/api', requireAuth);
 app.use('/api', requireWorkspaceAccess);
 
+require('./r2-files')(app, pool, { logUserActivity });
+require('./photo-selections')(app, pool, { logUserActivity });
+require('./final-photos')(app, pool, { logUserActivity });
+require('./zip-jobs')(app, pool, { logUserActivity });
+require('./glacier-archive')(app, pool, { logUserActivity });
+
 // GET /api/workspace/settings - Get workspace settings
 app.get('/api/workspace/settings', async (req, res) => {
   try {
@@ -1953,8 +1959,8 @@ app.get('/api/bookings', async (req, res) => {
                 ORDER BY pd.day_number)
                 FROM package_days pd WHERE pd.package_id = p.id AND pd.workspace_id = p.workspace_id), '[]') AS package_crew_plan
        FROM bookings b
-       JOIN client c ON c.id = b.client_id AND c.workspace_id = b.workspace_id
-       JOIN packages p ON p.id = b.package_id AND p.workspace_id = b.workspace_id
+       LEFT JOIN client c ON c.id = b.client_id AND c.workspace_id = b.workspace_id
+       LEFT JOIN packages p ON p.id = b.package_id AND p.workspace_id = b.workspace_id
        LEFT JOIN LATERAL (
          SELECT event_date, venue FROM booking_events
          WHERE booking_id = b.id ORDER BY event_date ASC LIMIT 1
@@ -2075,8 +2081,8 @@ app.get('/api/bookings/:id', async (req, res) => {
             ORDER BY r.scheduled_date, r.scheduled_time)
             FROM reminders r WHERE r.booking_id = b.id AND r.workspace_id = b.workspace_id), '[]') AS reminders
        FROM bookings b
-       JOIN client c ON c.id = b.client_id AND c.workspace_id = b.workspace_id
-       JOIN packages p ON p.id = b.package_id AND p.workspace_id = b.workspace_id
+       LEFT JOIN client c ON c.id = b.client_id AND c.workspace_id = b.workspace_id
+       LEFT JOIN packages p ON p.id = b.package_id AND p.workspace_id = b.workspace_id
        LEFT JOIN LATERAL (
          SELECT event_date, venue FROM booking_events
          WHERE booking_id = b.id ORDER BY event_date ASC LIMIT 1
@@ -5145,8 +5151,8 @@ app.get('/api/storage/stats', async (req, res) => {
     // Get total storage usage
     const sizeResult = await pool.query(
       `SELECT COALESCE(SUM(file_size), 0) as total_size, COUNT(*) as file_count
-       FROM files 
-       WHERE workspace_id = $1 AND status != 'deleted'`,
+       FROM files
+       WHERE workspace_id = $1 AND status != 'deleted' AND upload_status = 'uploaded'`,
       [workspaceId]
     );
 
@@ -5199,7 +5205,7 @@ app.get('/api/files/enhanced', async (req, res) => {
       FROM files f
       LEFT JOIN bookings b ON b.id = f.booking_id AND b.workspace_id = f.workspace_id
       LEFT JOIN client c ON c.id = b.client_id AND c.workspace_id = f.workspace_id
-      WHERE f.workspace_id = $1 AND f.status != 'deleted'
+      WHERE f.workspace_id = $1 AND f.status != 'deleted' AND f.upload_status = 'uploaded'
     `;
     
     const params = [workspaceId];
@@ -5292,101 +5298,6 @@ app.post('/api/files/upload', async (req, res) => {
   } catch (error) {
     console.error('Error uploading file:', error);
     return res.status(500).json({ error: 'Failed to upload file' });
-  }
-});
-
-// File download
-app.get('/api/files/:id/download', async (req, res) => {
-  try {
-    const fileResult = await pool.query(
-      `SELECT * FROM files WHERE id = $1 AND workspace_id = $2 AND status != 'deleted'`,
-      [req.params.id, req.user.workspace_id]
-    );
-
-    if (fileResult.rows.length === 0) {
-      return res.status(404).json({ error: 'File not found' });
-    }
-
-    const file = fileResult.rows[0];
-
-    // In a real implementation, you would stream the file from S3/cloud storage here
-    // For now, we'll return a placeholder response
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Content-Disposition', `attachment; filename="${file.file_name}"`);
-    
-    // Placeholder - in production, stream actual file content
-    res.send('File content would be streamed from cloud storage here');
-
-    await logUserActivity({
-      userId: req.user.id,
-      action: 'file_downloaded',
-      description: `Downloaded file ${file.file_name}`,
-      req,
-      workspaceId: req.user.workspace_id,
-    });
-  } catch (error) {
-    console.error('Error downloading file:', error);
-    return res.status(500).json({ error: 'Failed to download file' });
-  }
-});
-
-// Restore file from archive
-app.put('/api/files/:id/restore', requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `UPDATE files 
-       SET status = 'active', updated_at = now()
-       WHERE id = $1 AND workspace_id = $2 AND status = 'archived'
-       RETURNING *`,
-      [req.params.id, req.user.workspace_id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'File not found or not archived' });
-    }
-
-    await logUserActivity({
-      userId: req.user.id,
-      action: 'file_restored',
-      description: `Restored file ${result.rows[0].file_name} from archive`,
-      req,
-      workspaceId: req.user.workspace_id,
-    });
-
-    return res.json({ success: true, file: result.rows[0] });
-  } catch (error) {
-    console.error('Error restoring file:', error);
-    return res.status(500).json({ error: 'Failed to restore file' });
-  }
-});
-
-// Archive file
-app.put('/api/files/:id/archive', requireAdmin, async (req, res) => {
-  try {
-    const result = await pool.query(
-      `UPDATE files 
-       SET status = 'archived', updated_at = now()
-       WHERE id = $1 AND workspace_id = $2 AND status = 'active'
-       RETURNING *`,
-      [req.params.id, req.user.workspace_id]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'File not found or not active' });
-    }
-
-    await logUserActivity({
-      userId: req.user.id,
-      action: 'file_archived',
-      description: `Archived file ${result.rows[0].file_name}`,
-      req,
-      workspaceId: req.user.workspace_id,
-    });
-
-    return res.json({ success: true, file: result.rows[0] });
-  } catch (error) {
-    console.error('Error archiving file:', error);
-    return res.status(500).json({ error: 'Failed to archive file' });
   }
 });
 

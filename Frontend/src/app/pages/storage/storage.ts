@@ -5,6 +5,8 @@ import { StorageService, StorageFile, BookingOption } from '../../services/stora
 
 type FileTypeOption = { value: string; label: string };
 
+const UPLOAD_CONCURRENCY = 3;
+
 @Component({
   selector: 'app-storage',
   standalone: true,
@@ -24,11 +26,10 @@ export class Storage implements OnInit {
   filesCount = signal(0);
   isLoadingStats = signal(false);
 
-  // percentage — real calculation (1TB = 1024*1024*1024*1024 bytes... using GB-based approx here for simplicity)
   usagePercent = computed(() => {
-    const totalBytes = 1024 * 1024 * 1024 * 1024; // 1 TB in bytes (approx, binary)
+    const totalBytes = 1024 * 1024 * 1024 * 1024;
     const pct = (this.usedBytes() / totalBytes) * 100;
-    return Math.max(pct, 0.05); // floor so a sliver is always visible
+    return Math.max(pct, 0.05);
   });
 
   archiveEligibleDays = signal(30);
@@ -48,30 +49,43 @@ export class Storage implements OnInit {
   ];
   selectedRawType = signal('raw');
 
-mediaTypeOptions: FileTypeOption[] = [
-  { value: 'photo', label: 'Photo' },
-  { value: 'video', label: 'Video' },
-  { value: 'document', label: 'Document' },
-  { value: 'archive', label: 'Archive' },
-  { value: 'other', label: 'Other' }
-];
+  mediaTypeOptions: FileTypeOption[] = [
+    { value: 'photo', label: 'Photo' },
+    { value: 'video', label: 'Video' },
+    { value: 'document', label: 'Document' },
+    { value: 'archive', label: 'Archive' },
+    { value: 'other', label: 'Other' }
+  ];
   selectedMediaType = signal('photo');
 
   isBookingMenuOpen = signal(false);
   isRawTypeMenuOpen = signal(false);
   isMediaTypeMenuOpen = signal(false);
 
+  // ==== batch upload state ====
+  uploadTotalFiles = signal(0);
+  uploadDoneFiles = signal(0);
+  uploadFailedNames = signal<string[]>([]);
+  uploadFailedErrors = signal<{ name: string; message: string }[]>([]);
+  uploadTotalBytes = signal(0);
+  uploadLoadedBytes = signal(0);
+
+  uploadPercent = computed(() => {
+    const total = this.uploadTotalBytes();
+    return total > 0 ? Math.min(100, Math.round((this.uploadLoadedBytes() / total) * 100)) : 0;
+  });
+
   // ==== files list + filters ====
   searchTerm = signal('');
 
-categoryOptions: FileTypeOption[] = [
-  { value: 'all', label: 'All categories' },
-  { value: 'raw', label: 'Raw' },
-  { value: 'edited', label: 'Edited' },
-  { value: 'album', label: 'Album' },
-  { value: 'final', label: 'Final' },
-  { value: 'other', label: 'Other' }
-];
+  categoryOptions: FileTypeOption[] = [
+    { value: 'all', label: 'All categories' },
+    { value: 'raw', label: 'Raw' },
+    { value: 'edited', label: 'Edited' },
+    { value: 'album', label: 'Album' },
+    { value: 'final', label: 'Final' },
+    { value: 'other', label: 'Other' }
+  ];
 
   selectedCategory = signal('all');
   isCategoryMenuOpen = signal(false);
@@ -109,6 +123,15 @@ categoryOptions: FileTypeOption[] = [
   onDocumentClick(event: MouseEvent) {
     if (!this.elementRef.nativeElement.contains(event.target)) {
       this.closeAllMenus();
+    }
+  }
+
+  // Warn before leaving the page while an upload is running
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent) {
+    if (this.isUploading()) {
+      event.preventDefault();
+      event.returnValue = '';
     }
   }
 
@@ -204,7 +227,6 @@ categoryOptions: FileTypeOption[] = [
       next: (stats) => {
         this.usedBytes.set(stats.usedBytes);
         this.usedLabel.set(stats.usedLabel);
-        this.uploadingLabel.set(stats.uploadingLabel);
         this.availableLabel.set(stats.availableLabel);
         this.totalLabel.set(stats.totalLabel);
         this.filesCount.set(stats.filesCount);
@@ -212,7 +234,6 @@ categoryOptions: FileTypeOption[] = [
       },
       error: (error) => {
         console.error('Error loading storage stats:', error);
-        // Set default values on error
         this.usedLabel.set('0 B');
         this.filesCount.set(0);
         this.isLoadingStats.set(false);
@@ -225,11 +246,15 @@ categoryOptions: FileTypeOption[] = [
     this.storageService.getBookingOptions().subscribe({
       next: (response) => {
         const bookings = response.bookings || [];
-        this.bookingOptions.set(bookings.map((booking: any) => ({
-          id: booking.id,
-          label: `${booking.booking_number} - ${booking.client_name}`,
-          clientName: booking.client_name
-        })));
+        this.bookingOptions.set(bookings.map((booking: any) => {
+          const client = booking.client_name || booking.customer_name || 'Client';
+          const num = booking.booking_number || booking.id.slice(0, 8);
+          return {
+            id: booking.id,
+            label: `${num} - ${client}`,
+            clientName: client,
+          };
+        }));
         this.isLoadingBookings.set(false);
       },
       error: (error) => {
@@ -256,7 +281,26 @@ categoryOptions: FileTypeOption[] = [
     });
   }
 
+  copyLink(type: 'gallery' | 'delivery', bookingId: string) {
+    if (!bookingId) return;
+    const url = `${window.location.origin}/${type}/${bookingId}`;
+    navigator.clipboard.writeText(url).then(() => {
+      alert(`Copied ${type === 'gallery' ? 'Client Selection Gallery' : 'Final Delivery'} link to clipboard:\n${url}`);
+    }).catch(() => {
+      prompt(`Copy this link:`, url);
+    });
+  }
+
+  openLink(type: 'gallery' | 'delivery', bookingId: string) {
+    if (!bookingId) return;
+    window.open(`/${type}/${bookingId}`, '_blank');
+  }
+
   onChooseFile(input: HTMLInputElement) {
+    if (!this.selectedBookingId()) {
+      alert('Please select a booking first');
+      return;
+    }
     input.value = '';
     input.click();
   }
@@ -264,79 +308,156 @@ categoryOptions: FileTypeOption[] = [
   onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files.length > 0) {
-      const file = input.files[0];
-      this.uploadFile(file);
+      // copy to an array before the input is reset
+      this.uploadFiles(Array.from(input.files));
     }
   }
 
-  uploadFile(file: File) {
-    if (!this.selectedBookingId()) {
+  /** Uploads many files, UPLOAD_CONCURRENCY at a time, straight to R2. */
+  async uploadFiles(files: File[]) {
+    const bookingId = this.selectedBookingId();
+    if (!bookingId) {
       alert('Please select a booking first');
       return;
     }
 
-    this.isUploading.set(true);
-    this.uploadingLabel.set(this.storageService.formatFileSize(file.size));
-
-    const fileData = {
-      bookingId: this.selectedBookingId()!,
-      fileName: file.name,
-      fileType: this.selectedMediaType(),
+    const meta = {
+      bookingId,
       category: this.selectedRawType(),
-      storagePath: `bookings/${this.selectedBookingId()}/${this.selectedRawType()}/${file.name}`,
-      fileSize: file.size,
-      status: 'active',
-      notes: `Uploaded via storage management`
+      fileType: this.selectedMediaType(),
     };
 
-    this.storageService.uploadFile(fileData, file).subscribe({
-      next: (response) => {
-        console.log('File uploaded successfully:', response);
-        alert('File uploaded successfully!');
-        this.loadFiles(); // Refresh file list
-        this.loadStorageStats(); // Refresh stats
-        this.isUploading.set(false);
-        this.uploadingLabel.set('0 B');
-      },
-      error: (error) => {
-        console.error('Error uploading file:', error);
-        alert('Failed to upload file. Please try again.');
-        this.isUploading.set(false);
-        this.uploadingLabel.set('0 B');
+    this.isUploading.set(true);
+    this.uploadTotalFiles.set(files.length);
+    this.uploadDoneFiles.set(0);
+    this.uploadFailedNames.set([]);
+    this.uploadTotalBytes.set(files.reduce((sum, f) => sum + f.size, 0));
+    this.uploadLoadedBytes.set(0);
+    this.uploadingLabel.set(this.storageService.formatFileSize(this.uploadTotalBytes()));
+
+    // bytes already finished by completed files + live bytes for in-flight files
+    let completedBytes = 0;
+    const inFlight = new Map<number, number>();
+    const refreshLoaded = () => {
+      let live = 0;
+      inFlight.forEach((v) => (live += v));
+      this.uploadLoadedBytes.set(completedBytes + live);
+    };
+
+    let next = 0;
+    const worker = async () => {
+      while (next < files.length) {
+        const index = next++;
+        const file = files[index];
+        try {
+          await this.storageService.uploadFileToR2(file, meta, (loaded) => {
+            inFlight.set(index, loaded);
+            refreshLoaded();
+          });
+          completedBytes += file.size;
+        } catch (error: any) {
+          const errMsg = error?.error?.error || error?.message || 'Upload failed';
+          console.error(`Upload failed for ${file.name}:`, error);
+          this.uploadFailedNames.set([...this.uploadFailedNames(), file.name]);
+          this.uploadFailedErrors.set([...this.uploadFailedErrors(), { name: file.name, message: errMsg }]);
+          completedBytes += file.size; // keep progress bar moving
+        } finally {
+          inFlight.delete(index);
+          this.uploadDoneFiles.set(this.uploadDoneFiles() + 1);
+          refreshLoaded();
+        }
       }
-    });
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, () => worker())
+    );
+
+    const failed = this.uploadFailedNames();
+    this.isUploading.set(false);
+    this.uploadingLabel.set('0 B');
+    this.loadFiles();
+    this.loadStorageStats();
+
+    if (failed.length === 0) {
+      alert(`${files.length} file(s) uploaded successfully.`);
+    } else {
+      const errDetails = this.uploadFailedErrors()
+        .slice(0, 5)
+        .map((e) => `• ${e.name}: ${e.message}`)
+        .join('\n');
+      alert(
+        `${files.length - failed.length} of ${files.length} uploaded.\n\n` +
+        `Failed files:\n${errDetails}` +
+        (failed.length > 5 ? `\n...and ${failed.length - 5} more` : '')
+      );
+    }
   }
 
   onDownload(file: StorageFile) {
-    this.storageService.downloadFile(file.id).subscribe({
-      next: (blob) => {
-        const url = window.URL.createObjectURL(blob);
+    this.storageService.getDownloadUrl(file.id).subscribe({
+      next: ({ url }) => {
+        // The presigned URL carries Content-Disposition: attachment,
+        // so the browser downloads it straight from R2.
         const a = document.createElement('a');
         a.href = url;
-        a.download = file.name;
+        a.rel = 'noopener';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
       },
       error: (error) => {
-        console.error('Error downloading file:', error);
-        alert('Failed to download file. Please try again.');
+        console.error('Error getting download link:', error);
+        alert(error?.error?.error || 'Failed to download file. Please try again.');
       }
     });
   }
 
+  onDelete(file: StorageFile) {
+    if (confirm(`Are you sure you want to delete "${file.name}"? This action cannot be undone.`)) {
+      this.storageService.deleteFile(file.id).subscribe({
+        next: (response) => {
+          console.log('File deleted successfully:', response);
+          alert('File deleted successfully!');
+          this.loadFiles();
+          this.loadStorageStats();
+        },
+        error: (error) => {
+          console.error('Error deleting file:', error);
+          alert(error?.error?.error || 'Failed to delete file. Please try again.');
+        }
+      });
+    }
+  }
+
   onRestore(file: StorageFile) {
-    if (confirm(`Restore "${file.name}" from archive?`)) {
+    if (confirm(`Restore "${file.name}" from AWS Glacier Deep Archive?\n\nNote: Deep Archive retrieval typically takes 12-48 hours.`)) {
       this.storageService.restoreFile(file.id).subscribe({
         next: (response) => {
-          console.log('File restored successfully:', response);
-          alert('File restored successfully!');
-          this.loadFiles(); // Refresh file list
+          console.log('File restore response:', response);
+          alert(response?.message || 'Restore request submitted to AWS Glacier Deep Archive.');
+          this.loadFiles();
         },
         error: (error) => {
           console.error('Error restoring file:', error);
-          alert('Failed to restore file. Please try again.');
+          alert(error?.error?.error || 'Failed to restore file. Please try again.');
+        }
+      });
+    }
+  }
+
+  onArchive(file: StorageFile) {
+    if (confirm(`Move "${file.name}" to AWS S3 Glacier Deep Archive?\n\nThis will remove the file from hot Cloudflare R2 storage to save costs.`)) {
+      this.storageService.archiveFile(file.id).subscribe({
+        next: (response) => {
+          console.log('File archived successfully:', response);
+          alert(response?.message || 'File archived to AWS Glacier Deep Archive successfully!');
+          this.loadFiles();
+          this.loadStorageStats();
+        },
+        error: (error) => {
+          console.error('Error archiving file:', error);
+          alert(error?.error?.error || 'Failed to archive file. Please try again.');
         }
       });
     }
