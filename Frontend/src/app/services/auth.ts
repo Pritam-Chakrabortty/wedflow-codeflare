@@ -16,7 +16,7 @@ export interface AuthUser {
   staffName?: string | null;
 }
 
-const ADMIN_EMAIL = 'admin@gmail.com';
+const ADMIN_EMAIL = 'dhruvikrathod1995@gmail.com';
 const ADMIN_OTP = '123456';
 
 @Injectable({
@@ -112,6 +112,24 @@ export class Auth {
     })();
 
     return this.pendingSession;
+  }
+
+  async signInWithEmailAndOtp(email: string, otp: string): Promise<void> {
+    const response = await fetch(`${environment.apiUrl}/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, otp }),
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => null);
+      throw new Error(errData?.error || 'Authentication failed');
+    }
+
+    const data = await response.json();
+    if (data?.token && data?.user) {
+      this.setSession(data.token, data.user);
+    }
   }
 
   isLocalStorageAvailable(): boolean {

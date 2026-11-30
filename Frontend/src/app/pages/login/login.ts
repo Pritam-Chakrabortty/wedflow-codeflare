@@ -1,13 +1,19 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Location } from '@angular/common';
+import { Auth } from '../../services/auth';
 
 type LoginStep = 'email' | 'otp';
 
-const ADMIN_EMAIL = 'admin@gmail.com';
-const ADMIN_OTP = '123456';
+const ALLOWED_EMAILS = [
+  'admin@gmail.com',
+  'dhruvikrathod1995@gmail.com',
+  'mahakarshan@gmail.com',
+  'codeflare@gmail.com'
+];
+const DEFAULT_OTP = '123456';
 
 @Component({
   selector: 'app-login',
@@ -17,6 +23,8 @@ const ADMIN_OTP = '123456';
   styleUrl: './login.scss'
 })
 export class Login {
+  private auth = inject(Auth);
+
   step = signal<LoginStep>('email');
 
   email = signal('');
@@ -61,8 +69,8 @@ export class Login {
       return;
     }
 
-    if (email !== ADMIN_EMAIL) {
-      this.errorMessage.set('Only admin@gmail.com is allowed to sign in.');
+    if (!ALLOWED_EMAILS.includes(email)) {
+      this.errorMessage.set('Access restricted. Please use an authorized email.');
       return;
     }
 
@@ -71,11 +79,11 @@ export class Login {
     setTimeout(() => {
       this.isSubmitting.set(false);
       this.step.set('otp');
-      this.showToast('OTP sent', 'Enter the 6-digit code to continue.');
+      this.showToast('OTP sent', 'Enter OTP (123456) to continue.');
     }, 300);
   }
 
-  onVerifyOtp(): void {
+  async onVerifyOtp(): Promise<void> {
     this.errorMessage.set('');
 
     if (!this.otp() || this.otp().length !== 6) {
@@ -83,12 +91,20 @@ export class Login {
       return;
     }
 
-    if (this.otp() !== ADMIN_OTP) {
-      this.errorMessage.set('Invalid OTP. Please try again.');
+    if (this.otp() !== DEFAULT_OTP) {
+      this.errorMessage.set('Invalid OTP. Please enter 123456.');
       return;
     }
 
-    this.router.navigate(['/dashboard']);
+    this.isVerifying.set(true);
+    try {
+      await this.auth.signInWithEmailAndOtp(this.email().trim().toLowerCase(), this.otp());
+      this.router.navigate(['/dashboard']);
+    } catch (err: any) {
+      this.errorMessage.set(err?.message || 'Login failed. Please try again.');
+    } finally {
+      this.isVerifying.set(false);
+    }
   }
 
   onUseAnotherEmail(): void {

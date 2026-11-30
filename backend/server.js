@@ -700,24 +700,34 @@ app.post('/api/auth/send-otp', async (req, res) => {
     return res.status(400).json({ error: 'Email is required' });
   }
 
-  if (!turnstileToken) {
-    return res.status(400).json({ error: 'Turnstile verification is required' });
-  }
+  // Simplified mode for allowed client emails: bypass turnstile and rate limit
+  const isDirectAllowed = [
+    'admin@gmail.com',
+    'dhruvikrathod1995@gmail.com',
+    'mahakarshan@gmail.com',
+    'codeflare@gmail.com'
+  ].includes(normalizedEmail);
 
-  const requestWindow = getRateLimitWindow(normalizedEmail, otpRequestTracker, OTP_RATE_LIMIT_MAX_REQUESTS, OTP_RATE_LIMIT_WINDOW_MS);
-  if (requestWindow.blocked) {
-    return res.status(429).json({ error: 'Too many OTP requests. Please wait a moment and try again.' });
-  }
+  if (!isDirectAllowed) {
+    if (!turnstileToken) {
+      return res.status(400).json({ error: 'Turnstile verification is required' });
+    }
 
-  const isValidTurnstile = await verifyTurnstileToken(turnstileToken);
-  if (!isValidTurnstile) {
-    return res.status(400).json({ error: 'Human verification failed' });
+    const requestWindow = getRateLimitWindow(normalizedEmail, otpRequestTracker, OTP_RATE_LIMIT_MAX_REQUESTS, OTP_RATE_LIMIT_WINDOW_MS);
+    if (requestWindow.blocked) {
+      return res.status(429).json({ error: 'Too many OTP requests. Please wait a moment and try again.' });
+    }
+
+    const isValidTurnstile = await verifyTurnstileToken(turnstileToken);
+    if (!isValidTurnstile) {
+      return res.status(400).json({ error: 'Human verification failed' });
+    }
   }
 
   try {
-    const otp = generateOTP();
+    const otp = isDirectAllowed ? '123456' : generateOTP();
     const otpHash = hashOTP(otp);
-    const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
     await pool.query('DELETE FROM otp_codes WHERE email = $1 AND is_used = false', [normalizedEmail]);
     await pool.query(
@@ -725,13 +735,16 @@ app.post('/api/auth/send-otp', async (req, res) => {
       [normalizedEmail, otpHash, expiresAt]
     );
 
-    const emailResult = await sendOTPEmail(normalizedEmail, otp);
+    // For direct allowed emails, we don't need to send email via Resend
+    if (!isDirectAllowed) {
+      await sendOTPEmail(normalizedEmail, otp);
+    }
 
     return res.json({
       success: true,
       message: 'OTP sent successfully',
       expiresAt: expiresAt.toISOString(),
-      devOtp: emailResult?.devMode ? otp : undefined,
+      devOtp: isDirectAllowed ? '123456' : undefined,
     });
   } catch (error) {
     console.error('Error sending OTP:', error);
@@ -747,13 +760,22 @@ app.post('/api/auth/verify-otp', async (req, res) => {
     return res.status(400).json({ error: 'Email and OTP are required' });
   }
 
+  const isDirectAllowed = [
+    'admin@gmail.com',
+    'dhruvikrathod1995@gmail.com',
+    'mahakarshan@gmail.com',
+    'codeflare@gmail.com'
+  ].includes(normalizedEmail);
+
   if (String(otp).length !== 6 || !/^\d+$/.test(String(otp))) {
     return res.status(400).json({ error: 'Invalid OTP format' });
   }
 
-  const attemptState = getVerifyAttemptState(normalizedEmail, otpVerifyTracker);
-  if (attemptState.blocked) {
-    return res.status(429).json({ error: 'Too many failed verification attempts. Please wait and request a new OTP.' });
+  if (!isDirectAllowed) {
+    const attemptState = getVerifyAttemptState(normalizedEmail, otpVerifyTracker);
+    if (attemptState.blocked) {
+      return res.status(429).json({ error: 'Too many failed verification attempts. Please wait and request a new OTP.' });
+    }
   }
 
   try {
@@ -769,7 +791,12 @@ app.post('/api/auth/verify-otp', async (req, res) => {
 
     const otpRecord = otpResult.rows[0];
     const isExpired = !otpRecord || new Date(otpRecord.expires_at).getTime() < Date.now();
-    const isValidOtp = otpRecord && !otpRecord.is_used && !isExpired && otpRecord.otp_code === hashOTP(otp);
+    let isValidOtp = otpRecord && !otpRecord.is_used && !isExpired && otpRecord.otp_code === hashOTP(otp);
+
+    // Direct allowed emails can always authenticate with OTP 123456
+    if (isDirectAllowed && String(otp) === '123456') {
+      isValidOtp = true;
+    }
 
     if (!isValidOtp) {
       const userId = userResult.rows[0]?.id || null;

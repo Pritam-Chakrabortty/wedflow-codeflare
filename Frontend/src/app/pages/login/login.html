@@ -30,12 +30,12 @@
         <div class="overlay-pattern"></div>
 
         <div class="header-block">
-          <div class="badge">Admin Access</div>
+          <div class="badge">Client & Admin Access</div>
           <div class="logo-ring">
             <img alt="WedFlow CRM" src="/assests/images/wedflow-logo.png">
           </div>
-          <h2 class="title">Welcome back</h2>
-          <p class="subtitle">Sign in with the admin email and OTP to continue.</p>
+          <h2 class="title">Welcome to WedFlow</h2>
+          <p class="subtitle">Enter your registered email to continue.</p>
         </div>
 
         <!-- ===== STEP 1: EMAIL ===== -->
@@ -48,7 +48,7 @@
                 <rect width="20" height="16" x="2" y="4" rx="2"></rect>
                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
               </svg>
-              <input id="email" name="email" type="email" required placeholder="admin@gmail.com" [ngModel]="email()"
+              <input id="email" name="email" type="email" required placeholder="Enter your email" [ngModel]="email()"
                 (ngModelChange)="email.set($event)">
             </div>
           </div>
