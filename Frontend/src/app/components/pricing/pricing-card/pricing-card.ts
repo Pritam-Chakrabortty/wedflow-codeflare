@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, Output, EventEmitter } from '@angular/core';
 
 export interface PricingPlan {
   id: string;
@@ -17,4 +17,9 @@ export interface PricingPlan {
 })
 export class PricingCard {
   @Input({ required: true }) plan!: PricingPlan;
+  @Output() planSelected = new EventEmitter<PricingPlan>();
+
+  onSelectPlan(): void {
+    this.planSelected.emit(this.plan);
+  }
 }

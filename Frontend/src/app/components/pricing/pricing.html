@@ -21,8 +21,59 @@
 
         <div class="pricing-grid">
             @for (plan of pricingPlans; track plan.id) {
-            <app-pricing-card [plan]="plan"></app-pricing-card>
+            <app-pricing-card [plan]="plan" (planSelected)="openInquiry($event)"></app-pricing-card>
             }
+        </div>
+    </div>
+
+    <!-- ===== INQUIRY MODAL ===== -->
+    <div class="modal-backdrop" *ngIf="isModalOpen()" (click)="closeModal()">
+        <div class="modal-container" (click)="$event.stopPropagation()">
+            <div class="modal-header">
+                <div>
+                    <span class="modal-plan-badge">{{ selectedPlan()?.tag }}</span>
+                    <h3 class="modal-title">{{ selectedPlan()?.name }}</h3>
+                    <p class="modal-subtitle">Leave your details and our team will get in touch to get you set up.</p>
+                </div>
+                <button type="button" class="close-btn" (click)="closeModal()" aria-label="Close modal">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <form class="modal-form" (ngSubmit)="onSubmitInquiry()">
+                <div class="form-group">
+                    <label for="leadName">Your Name <span class="required">*</span></label>
+                    <input id="leadName" type="text" required placeholder="e.g. Rahul Sharma" [ngModel]="name()" (ngModelChange)="name.set($event)" name="name" />
+                </div>
+
+                <div class="form-group">
+                    <label for="leadContact">Contact Number <span class="required">*</span></label>
+                    <input id="leadContact" type="tel" required placeholder="e.g. +91 9876543210" [ngModel]="contactNumber()" (ngModelChange)="contactNumber.set($event)" name="contactNumber" />
+                </div>
+
+                <div class="form-group">
+                    <label for="leadEmail">Email Address <span class="optional">(Optional)</span></label>
+                    <input id="leadEmail" type="email" placeholder="e.g. rahul@example.com" [ngModel]="email()" (ngModelChange)="email.set($event)" name="email" />
+                </div>
+
+                <div class="form-group">
+                    <label for="leadMessage">What do you want or need? <span class="optional">(Optional)</span></label>
+                    <textarea id="leadMessage" rows="3" placeholder="Tell us about your studio team size, requirements, or custom needs..." [ngModel]="message()" (ngModelChange)="message.set($event)" name="message"></textarea>
+                </div>
+
+                <p class="error-text" *ngIf="errorMessage()">{{ errorMessage() }}</p>
+                <p class="success-text" *ngIf="successMessage()">{{ successMessage() }}</p>
+
+                <div class="modal-actions">
+                    <button type="button" class="cancel-btn" (click)="closeModal()" [disabled]="isSubmitting()">Cancel</button>
+                    <button type="submit" class="submit-btn" [disabled]="isSubmitting()">
+                        {{ isSubmitting() ? 'Sending...' : 'Submit Inquiry' }}
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </section>

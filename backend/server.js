@@ -455,6 +455,76 @@ async function sendCrewAssignmentEmail(staffEmail, staffName, clientName, eventN
   }
 }
 
+// Function to send lead/pricing inquiry email to admins
+async function sendPricingInquiryEmail({ planName, planTag, name, contactNumber, email, message }) {
+  const recipients = ['mr.pritam420@gmail.com', 'zack.agar.ai@gmail.com'];
+  const userEmail = email ? email.trim() : 'Not provided';
+  const notes = message ? message.trim() : 'No additional message';
+
+  const textContent = `New Pricing & Plan Inquiry on WedFlow CRM\n\n` +
+    `Interested Plan: ${planName} (${planTag})\n` +
+    `Name: ${name}\n` +
+    `Contact Number: ${contactNumber}\n` +
+    `Email: ${userEmail}\n` +
+    `Message / Requirements: ${notes}\n` +
+    `Date: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)\n`;
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>New WedFlow Plan Inquiry</title>
+    </head>
+    <body style="font-family: Arial, sans-serif; background-color: #0f0f13; color: #ffffff; padding: 20px; margin: 0;">
+      <div style="max-width: 600px; margin: 0 auto; background-color: #1a1a24; border-radius: 8px; border: 1px solid #d4af37; padding: 30px;">
+        <div style="text-align: center; border-bottom: 1px solid #2e2e3e; padding-bottom: 20px; margin-bottom: 20px;">
+          <h1 style="color: #d4af37; margin: 0; font-size: 24px;">WedFlow CRM — New Plan Inquiry</h1>
+          <p style="color: #a0a0b0; font-size: 14px; margin-top: 6px;">A user clicked on the pricing table to get started.</p>
+        </div>
+
+        <div style="background-color: #232332; border-radius: 6px; padding: 20px; margin-bottom: 20px;">
+          <h2 style="color: #ffffff; font-size: 18px; margin-top: 0; margin-bottom: 15px;">Selected Plan</h2>
+          <div style="font-size: 20px; font-weight: bold; color: #d4af37;">${planName} <span style="font-size: 14px; color: #a0a0b0;">(${planTag})</span></div>
+        </div>
+
+        <div style="background-color: #232332; border-radius: 6px; padding: 20px; margin-bottom: 20px;">
+          <h2 style="color: #ffffff; font-size: 18px; margin-top: 0; margin-bottom: 15px;">Lead Information</h2>
+          <p style="margin: 8px 0; color: #d0d0e0;"><strong>Name:</strong> ${name}</p>
+          <p style="margin: 8px 0; color: #d0d0e0;"><strong>Contact Number:</strong> <a href="tel:${contactNumber}" style="color: #d4af37; text-decoration: none;">${contactNumber}</a></p>
+          <p style="margin: 8px 0; color: #d0d0e0;"><strong>Email:</strong> ${userEmail !== 'Not provided' ? `<a href="mailto:${userEmail}" style="color: #d4af37; text-decoration: none;">${userEmail}</a>` : userEmail}</p>
+          ${notes !== 'No additional message' ? `<p style="margin: 8px 0; color: #d0d0e0;"><strong>User Requirements / Notes:</strong> ${notes}</p>` : ''}
+        </div>
+
+        <div style="text-align: center; font-size: 12px; color: #707085; border-top: 1px solid #2e2e3e; padding-top: 15px;">
+          This inquiry was sent automatically from WedFlow CRM landing page.
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: 'WedFlow Inquiries <onboarding@resend.dev>',
+      to: recipients,
+      subject: `🚨 New Lead: ${name} interested in ${planName}`,
+      text: textContent,
+      html: htmlContent,
+    });
+
+    if (error) {
+      console.error('Error sending pricing inquiry email via Resend:', error);
+      throw error;
+    }
+    console.log('✅ Pricing inquiry email sent successfully:', data);
+    return data;
+  } catch (err) {
+    console.error('Failed to send pricing inquiry email:', err);
+    throw err;
+  }
+}
+
 function generateToken(userId, email, role, workspaceId) {
   const normalizedEmail = (email || '').trim().toLowerCase();
   const limitedEmails = ['dhruvikrathod1995@gmail.com', 'codeflare@gmail.com'];
@@ -695,6 +765,35 @@ async function createUserFromOtp({ email, firstName, lastName, phoneNumber }) {
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'WedFlow CRM Backend is running' });
+});
+
+// Endpoint for public pricing inquiry leads
+app.post('/api/pricing/inquiry', async (req, res) => {
+  const { planName, planTag, name, contactNumber, email, message } = req.body;
+
+  if (!name || !contactNumber) {
+    return res.status(400).json({ error: 'Name and contact number are required.' });
+  }
+
+  try {
+    const result = await sendPricingInquiryEmail({
+      planName: planName || 'General Inquiry',
+      planTag: planTag || 'PRICING',
+      name,
+      contactNumber,
+      email,
+      message,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Inquiry received successfully! Our team will contact you shortly.',
+      data: result,
+    });
+  } catch (err) {
+    console.error('Error handling pricing inquiry:', err);
+    return res.status(500).json({ error: 'Failed to send inquiry. Please try again later.' });
+  }
 });
 
 app.post('/api/auth/send-otp', async (req, res) => {
