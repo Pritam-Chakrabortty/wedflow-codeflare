@@ -506,7 +506,7 @@ async function sendPricingInquiryEmail({ planName, planTag, name, contactNumber,
 
   try {
     const { data, error } = await resend.emails.send({
-      from: 'WedFlow Inquiries <onboarding@resend.dev>',
+      from: process.env.RESEND_FROM || 'WedFlow CRM <notifications@wedflowcrm.com>',
       to: recipients,
       subject: `🚨 New Lead: ${name} interested in ${planName}`,
       text: textContent,
