@@ -160,7 +160,7 @@ async function sendOTPEmail(email, otp) {
 
   try {
     const { data, error } = await resend.emails.send({
-      from: 'WedFlow CRM <onboarding@resend.dev>',
+      from: process.env.RESEND_FROM || 'WedFlow CRM <notifications@wedflowcrm.com>',
       to: [email],
       subject: 'Your WedFlow CRM Verification Code',
       html: `
@@ -206,7 +206,7 @@ async function sendReminderEmail(recipientEmail, subject, messageContent, remind
     const textContent = `WedFlow CRM - Reminder Notification\n\nReminder Type: ${reminderType.replace(/_/g, ' ').toUpperCase()}\nDays Before Event: ${daysBeforeEvent} day(s)\n\n${messageContent || 'This is an automated reminder from WedFlow CRM to keep you informed about your upcoming wedding event.'}\n\n---\nThis is an automated message from WedFlow CRM.\nFor support, please contact our team.`;
     
     const { data, error } = await resend.emails.send({
-      from: 'WedFlow CRM <onboarding@resend.dev>',
+      from: process.env.RESEND_FROM || 'WedFlow CRM <notifications@wedflowcrm.com>',
       to: [recipientEmail],
       subject: emailSubject,
       text: textContent,
@@ -280,7 +280,7 @@ async function sendWorkBriefEmail({ recipientEmail, professionalName, projectNam
 
   try {
     const { data, error } = await resend.emails.send({
-      from: 'WedFlow CRM <onboarding@resend.dev>',
+      from: process.env.RESEND_FROM || 'WedFlow CRM <notifications@wedflowcrm.com>',
       to: [recipientEmail],
       subject: `New Work Brief: ${projectName} - ${professionalRole}`,
       html: `
@@ -372,7 +372,7 @@ async function sendCrewAssignmentEmail(staffEmail, staffName, clientName, eventN
     const emailSubject = `New Crew Assignment - ${eventName} - ${clientName}`;
     
     const { data, error } = await resend.emails.send({
-      from: 'WedFlow CRM <onboarding@resend.dev>',
+      from: process.env.RESEND_FROM || 'WedFlow CRM <notifications@wedflowcrm.com>',
       to: [staffEmail],
       subject: emailSubject,
       text: `Crew Assignment Notification\n\nDear ${staffName},\n\nYou have been assigned to a new event:\n\nClient: ${clientName}\nEvent: ${eventName}\nDate: ${eventDate}\nVenue: ${venue}\nRole: ${role}\n\nPlease confirm your availability and check your schedule for any conflicts.\n\n---\nThis is an automated message from WedFlow CRM.\nFor support, please contact our team.`,
@@ -456,10 +456,15 @@ async function sendCrewAssignmentEmail(staffEmail, staffName, clientName, eventN
 }
 
 function generateToken(userId, email, role, workspaceId) {
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  const limitedEmails = ['dhruvikrathod1995@gmail.com', 'codeflare@gmail.com'];
+  // Demo emails expire strictly in 24 hours; permanent admin accounts stay for 30 days
+  const expiresIn = limitedEmails.includes(normalizedEmail) ? '24h' : '30d';
+
   return jwt.sign(
     { userId, email, role, workspace_id: workspaceId },
     process.env.JWT_SECRET,
-    { expiresIn: '30d' }
+    { expiresIn }
   );
 }
 
@@ -480,7 +485,7 @@ async function sendReminderEmail(recipientEmail, subject, messageContent, remind
     const textContent = `WedFlow CRM - Reminder Notification\n\nReminder Type: ${reminderType.replace(/_/g, ' ').toUpperCase()}\nDays Before Event: ${daysBeforeEvent} day(s)\n\n${messageContent || 'This is an automated reminder from WedFlow CRM to keep you informed about your upcoming wedding event.'}\n\n---\nThis is an automated message from WedFlow CRM.\nFor support, please contact our team.`;
     
     const { data, error } = await resend.emails.send({
-      from: 'WedFlow CRM <onboarding@resend.dev>',
+      from: process.env.RESEND_FROM || 'WedFlow CRM <notifications@wedflowcrm.com>',
       to: [recipientEmail],
       subject: emailSubject,
       text: textContent,
