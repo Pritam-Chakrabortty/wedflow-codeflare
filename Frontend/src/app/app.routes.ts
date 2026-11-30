@@ -20,6 +20,7 @@ import { Production } from './pages/production/production';
 import { Settings } from './pages/settings/settings';
 import { Gallery } from './pages/gallery/gallery';
 import { Delivery } from './pages/delivery/delivery';
+import { authGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -46,6 +47,7 @@ export const routes: Routes = [
   {
     path: '',
     component: DashboardShell,
+    canActivate: [authGuard],
     children: [
       { path: 'dashboard', component: Dashboard },
       { path: 'packages', component: Packages },
@@ -63,5 +65,9 @@ export const routes: Routes = [
       { path: 'production', component: Production },
       { path: 'settings', component: Settings },
     ],
+  },
+  {
+    path: '**',
+    redirectTo: '',
   },
 ];

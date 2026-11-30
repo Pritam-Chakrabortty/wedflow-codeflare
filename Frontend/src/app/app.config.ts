@@ -11,23 +11,18 @@ import { from, switchMap } from 'rxjs';
 import { routes } from './app.routes';
 import { Auth } from './services/auth';
 
-// Ensures a real backend token exists (silently signs in with the fixed
-// credentials when needed) and attaches it to every API request.
+// Attaches the session token to every API request if authenticated.
 const authInterceptor = (req: HttpRequest<unknown>, next: HttpHandlerFn) => {
   const auth = inject(Auth);
+  const token = auth.getToken();
 
-  return from(auth.ensureSession()).pipe(
-    switchMap(() => {
-      const token = auth.getToken();
-      if (!token) {
-        return next(req);
-      }
+  if (!token) {
+    return next(req);
+  }
 
-      return next(
-        req.clone({
-          setHeaders: { Authorization: `Bearer ${token}` },
-        })
-      );
+  return next(
+    req.clone({
+      setHeaders: { Authorization: `Bearer ${token}` },
     })
   );
 };

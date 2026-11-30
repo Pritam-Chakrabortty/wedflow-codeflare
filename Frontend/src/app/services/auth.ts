@@ -16,15 +16,23 @@ export interface AuthUser {
   staffName?: string | null;
 }
 
-const ADMIN_EMAIL = 'dhruvikrathod1995@gmail.com';
-const ADMIN_OTP = '123456';
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+  loginTime: number; // timestamp in ms when user logged in
+}
+
+const LIMITED_EXPIRY_EMAILS = [
+  'dhruvikrathod1995@gmail.com',
+  'codeflare@gmail.com'
+];
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 @Injectable({
   providedIn: 'root',
 })
 export class Auth {
   private readonly storageKey = 'wedflow_auth';
-  private pendingSession: Promise<void> | null = null;
   private useSessionStorage = false;
 
   constructor() {
@@ -39,20 +47,52 @@ export class Auth {
 
   setSession(token: string, user: AuthUser): void {
     try {
-      this.getStorage().setItem(this.storageKey, JSON.stringify({ token, user }));
+      const session: AuthSession = {
+        token,
+        user,
+        loginTime: Date.now(),
+      };
+      this.getStorage().setItem(this.storageKey, JSON.stringify(session));
     } catch (error) {
       console.error('Failed to save session:', error);
     }
   }
 
-  getSession(): { token: string; user: AuthUser } | null {
+  getSession(): AuthSession | null {
     try {
       const raw = this.getStorage().getItem(this.storageKey);
       if (!raw) return null;
-      return JSON.parse(raw) as { token: string; user: AuthUser };
+      const session = JSON.parse(raw) as AuthSession;
+      
+      // If demo/client email, enforce 24-hour expiration from first login
+      const email = (session.user?.email || '').trim().toLowerCase();
+      if (LIMITED_EXPIRY_EMAILS.includes(email) && session.loginTime) {
+        if (Date.now() - session.loginTime > TWENTY_FOUR_HOURS_MS) {
+          this.clearSession();
+          return null;
+        }
+      }
+
+      return session;
     } catch {
       this.clearSession();
       return null;
+    }
+  }
+
+  isSessionExpired(): boolean {
+    try {
+      const raw = this.getStorage().getItem(this.storageKey);
+      if (!raw) return true;
+      const session = JSON.parse(raw) as AuthSession;
+      const email = (session.user?.email || '').trim().toLowerCase();
+      
+      if (LIMITED_EXPIRY_EMAILS.includes(email) && session.loginTime) {
+        return Date.now() - session.loginTime > TWENTY_FOUR_HOURS_MS;
+      }
+      return false;
+    } catch {
+      return true;
     }
   }
 
@@ -65,7 +105,7 @@ export class Auth {
   }
 
   isAuthenticated(): boolean {
-    return !!this.getToken();
+    return !!this.getToken() && !this.isSessionExpired();
   }
 
   clearSession(): void {
@@ -74,44 +114,6 @@ export class Auth {
     } catch (error) {
       console.error('Failed to clear session:', error);
     }
-  }
-
-  // Signs in silently with the fixed credentials to obtain a real backend token,
-  // so the app loads data without asking the user to log in.
-  ensureSession(): Promise<void> {
-    if (this.getToken()) {
-      return Promise.resolve();
-    }
-
-    if (this.pendingSession) {
-      return this.pendingSession;
-    }
-
-    this.pendingSession = (async () => {
-      try {
-        const response = await fetch(`${environment.apiUrl}/auth/verify-otp`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: ADMIN_EMAIL, otp: ADMIN_OTP }),
-        });
-
-        if (!response.ok) {
-          console.warn('Auto sign-in failed with status', response.status);
-          return;
-        }
-
-        const data = await response.json();
-        if (data?.token && data?.user) {
-          this.setSession(data.token, data.user);
-        }
-      } catch (error) {
-        console.warn('Auto sign-in request failed:', error);
-      } finally {
-        this.pendingSession = null;
-      }
-    })();
-
-    return this.pendingSession;
   }
 
   async signInWithEmailAndOtp(email: string, otp: string): Promise<void> {
