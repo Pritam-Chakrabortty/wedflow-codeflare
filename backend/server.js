@@ -828,7 +828,9 @@ app.post('/api/auth/verify-otp', async (req, res) => {
       await pool.query('UPDATE users SET workspace_id = $1 WHERE id = $2', [user.workspace_id, user.id]);
     }
 
-    await pool.query('UPDATE otp_codes SET is_used = true WHERE id = $1', [otpRecord.id]);
+    if (otpRecord) {
+      await pool.query('UPDATE otp_codes SET is_used = true WHERE id = $1', [otpRecord.id]);
+    }
 
     const token = generateToken(user.id, user.email, user.role, user.workspace_id);
 
