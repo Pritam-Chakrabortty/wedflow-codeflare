@@ -50,13 +50,13 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="leadContact">Contact Number <span class="required">*</span></label>
+                    <label for="leadContact">WhatsApp Number <span class="required">*</span></label>
                     <input id="leadContact" type="tel" required placeholder="e.g. +91 9876543210" [ngModel]="contactNumber()" (ngModelChange)="contactNumber.set($event)" name="contactNumber" />
                 </div>
 
                 <div class="form-group">
-                    <label for="leadEmail">Email Address <span class="optional">(Optional)</span></label>
-                    <input id="leadEmail" type="email" placeholder="e.g. rahul@example.com" [ngModel]="email()" (ngModelChange)="email.set($event)" name="email" />
+                    <label for="leadEmail">Gmail Address <span class="optional">(Optional)</span></label>
+                    <input id="leadEmail" type="email" placeholder="e.g. rahul@gmail.com" [ngModel]="email()" (ngModelChange)="email.set($event)" name="email" />
                 </div>
 
                 <div class="form-group">

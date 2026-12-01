@@ -464,8 +464,8 @@ async function sendPricingInquiryEmail({ planName, planTag, name, contactNumber,
   const textContent = `New Pricing & Plan Inquiry on WedFlow CRM\n\n` +
     `Interested Plan: ${planName} (${planTag})\n` +
     `Name: ${name}\n` +
-    `Contact Number: ${contactNumber}\n` +
-    `Email: ${userEmail}\n` +
+    `WhatsApp Number: ${contactNumber}\n` +
+    `Gmail: ${userEmail}\n` +
     `Message / Requirements: ${notes}\n` +
     `Date: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)\n`;
 
@@ -491,8 +491,8 @@ async function sendPricingInquiryEmail({ planName, planTag, name, contactNumber,
         <div style="background-color: #232332; border-radius: 6px; padding: 20px; margin-bottom: 20px;">
           <h2 style="color: #ffffff; font-size: 18px; margin-top: 0; margin-bottom: 15px;">Lead Information</h2>
           <p style="margin: 8px 0; color: #d0d0e0;"><strong>Name:</strong> ${name}</p>
-          <p style="margin: 8px 0; color: #d0d0e0;"><strong>Contact Number:</strong> <a href="tel:${contactNumber}" style="color: #d4af37; text-decoration: none;">${contactNumber}</a></p>
-          <p style="margin: 8px 0; color: #d0d0e0;"><strong>Email:</strong> ${userEmail !== 'Not provided' ? `<a href="mailto:${userEmail}" style="color: #d4af37; text-decoration: none;">${userEmail}</a>` : userEmail}</p>
+          <p style="margin: 8px 0; color: #d0d0e0;"><strong>WhatsApp Number:</strong> <a href="tel:${contactNumber}" style="color: #d4af37; text-decoration: none;">${contactNumber}</a></p>
+          <p style="margin: 8px 0; color: #d0d0e0;"><strong>Gmail:</strong> ${userEmail !== 'Not provided' ? `<a href="mailto:${userEmail}" style="color: #d4af37; text-decoration: none;">${userEmail}</a>` : userEmail}</p>
           ${notes !== 'No additional message' ? `<p style="margin: 8px 0; color: #d0d0e0;"><strong>User Requirements / Notes:</strong> ${notes}</p>` : ''}
         </div>
 
@@ -767,12 +767,39 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'WedFlow CRM Backend is running' });
 });
 
+function isValidWhatsAppNumber(phone) {
+  if (!/^\+?[1-9]\d{9,14}$/.test(phone)) return false;
+  const digits = phone.replace(/^\+/, '');
+  const local = digits.length > 10 ? digits.slice(-10) : digits;
+
+  if (/^(\d)\1+$/.test(local)) return false;
+  if (/^(\d{2})\1{4}$/.test(local) || /^(\d{3})\1{3}/.test(local)) return false;
+
+  const asc = '01234567890123456789';
+  const desc = '98765432109876543210';
+  for (let i = 0; i <= local.length - 6; i++) {
+    const sub = local.slice(i, i + 6);
+    if (asc.includes(sub) || desc.includes(sub)) return false;
+  }
+  return true;
+}
+
 // Endpoint for public pricing inquiry leads
 app.post('/api/pricing/inquiry', async (req, res) => {
   const { planName, planTag, name, contactNumber, email, message } = req.body;
+  const cleanContact = String(contactNumber || '').trim().replace(/[\s-]/g, '');
+  const cleanEmail = String(email || '').trim();
 
-  if (!name || !contactNumber) {
-    return res.status(400).json({ error: 'Name and contact number are required.' });
+  if (!name || !cleanContact) {
+    return res.status(400).json({ error: 'Name and WhatsApp number are required.' });
+  }
+
+  if (!isValidWhatsAppNumber(cleanContact)) {
+    return res.status(400).json({ error: 'Please enter a valid, real WhatsApp number (avoid sequential or repeated digits).' });
+  }
+
+  if (cleanEmail && !/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid @gmail.com address.' });
   }
 
   try {

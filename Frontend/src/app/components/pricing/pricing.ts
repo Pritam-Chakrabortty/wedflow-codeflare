@@ -88,20 +88,48 @@ export class Pricing {
     this.isModalOpen.set(false);
   }
 
+  private isValidWhatsAppNumber(phone: string): boolean {
+    if (!/^\+?[1-9]\d{9,14}$/.test(phone)) return false;
+    const digits = phone.replace(/^\+/, '');
+    const local = digits.length > 10 ? digits.slice(-10) : digits;
+
+    // Reject all same digits (e.g. 9999999999, 1111111111)
+    if (/^(\d)\1+$/.test(local)) return false;
+
+    // Reject repeating 2-digit or 3-digit patterns (e.g. 1212121212, 1231231231)
+    if (/^(\d{2})\1{4}$/.test(local) || /^(\d{3})\1{3}/.test(local)) return false;
+
+    // Reject sequential ascending or descending runs of 6+ digits (e.g. 123456..., 987654...)
+    const asc = '01234567890123456789';
+    const desc = '98765432109876543210';
+    for (let i = 0; i <= local.length - 6; i++) {
+      const sub = local.slice(i, i + 6);
+      if (asc.includes(sub) || desc.includes(sub)) return false;
+    }
+
+    return true;
+  }
+
   async onSubmitInquiry(): Promise<void> {
     this.errorMessage.set('');
     this.successMessage.set('');
 
     const nameVal = this.name().trim();
-    const contactVal = this.contactNumber().trim();
+    const contactVal = this.contactNumber().trim().replace(/[\s-]/g, '');
+    const emailVal = this.email().trim();
 
     if (!nameVal) {
       this.errorMessage.set('Please enter your name.');
       return;
     }
 
-    if (!contactVal) {
-      this.errorMessage.set('Please enter your contact number.');
+    if (!this.isValidWhatsAppNumber(contactVal)) {
+      this.errorMessage.set('Please enter a valid, real WhatsApp number (avoid sequential or repeated digits).');
+      return;
+    }
+
+    if (emailVal && !/^[a-zA-Z0-9._%+-]+@gmail\.com$/i.test(emailVal)) {
+      this.errorMessage.set('Please enter a valid @gmail.com address.');
       return;
     }
 
